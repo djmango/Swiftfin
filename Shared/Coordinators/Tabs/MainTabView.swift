@@ -11,6 +11,9 @@ import FactoryKit
 import JellyfinAPI
 import SwiftUI
 @_spi(Advanced) import SwiftUIIntrospect
+#if os(iOS)
+import UIKit
+#endif
 
 // TODO: fix weird tvOS icon rendering
 struct MainTabView: View {
@@ -135,7 +138,9 @@ struct MainTabView: View {
         }
         #else
         GeometryReader { proxy in
-            let panes = BrowseFoldPanes.reading(proxy, direction: layoutDirection)
+            let panes = didReadDivision
+                ? BrowseFoldPanes.resolve(size: proxy.size, division: activeDivision, direction: layoutDirection)
+                : BrowseFoldPanes.reading(proxy, direction: layoutDirection)
 
             BrowseFoldLayout(panes: panes) {
                 tabView(usesFoldNavigation: panes?.navigation != nil)
@@ -151,6 +156,15 @@ struct MainTabView: View {
             // Reserved regions use physical coordinates. Mirror the contents,
             // not the coordinates we use to place the two panes.
             .environment(\.layoutDirection, .leftToRight)
+            .background {
+                #if os(iOS)
+                FoldDivisionReader { region in
+                    activeDivision = region
+                    didReadDivision = true
+                }
+                .allowsHitTesting(false)
+                #endif
+            }
         }
         #endif
     }
@@ -158,6 +172,12 @@ struct MainTabView: View {
     #if os(iOS)
     @Environment(\.layoutDirection)
     private var layoutDirection
+
+    @State
+    private var activeDivision: CGRect?
+
+    @State
+    private var didReadDivision = false
 
     @ContentBuilder
     private func foldNavigation(isBook: Bool) -> some View {
@@ -290,6 +310,16 @@ struct BrowseFoldPanes: Equatable {
         return Self(content: larger, navigation: nil, isBook: isBook)
     }
 
+    static func resolve(size: CGSize, division: CGRect?, direction: LayoutDirection) -> Self? {
+        guard let division else { return nil }
+
+        return resolve(
+            size: size,
+            region: division,
+            isRightToLeft: direction == .rightToLeft
+        )
+    }
+
     @MainActor
     static func reading(_ proxy: GeometryProxy, direction: LayoutDirection) -> Self? {
         if #available(iOS 27.1, *) {
@@ -303,6 +333,82 @@ struct BrowseFoldPanes: Equatable {
         return nil
     }
 }
+
+#if os(iOS)
+/// SwiftUI does not re-evaluate a GeometryReader when only the reserved
+/// division regions change (folding or unfolding with the same screen size).
+/// A UIKit view gets a layout pass for that, so it reports the active region.
+private struct FoldDivisionReader: UIViewRepresentable {
+
+    let onChange: (CGRect?) -> Void
+
+    func makeUIView(context: Context) -> ReaderView {
+        ReaderView(onChange: onChange)
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) {
+        view.onChange = onChange
+        view.update()
+    }
+
+    final class ReaderView: UIView {
+
+        var onChange: (CGRect?) -> Void
+        private var hasReported = false
+        private var lastRegion: CGRect?
+
+        init(onChange: @escaping (CGRect?) -> Void) {
+            self.onChange = onChange
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+            isOpaque = false
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            update()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            update()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            update()
+        }
+
+        override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+            super.traitCollectionDidChange(previousTraitCollection)
+            update()
+        }
+
+        func update() {
+            let region: CGRect? = if #available(iOS 27.1, *) {
+                reservedRegions(kind: .division, options: .includeInactive)
+                    .first(where: \.isActive)?
+                    .frame
+            } else {
+                nil
+            }
+            guard !hasReported || region != lastRegion else { return }
+
+            hasReported = true
+            lastRegion = region
+            DispatchQueue.main.async { [weak self] in
+                self?.onChange(region)
+            }
+        }
+    }
+}
+#endif
 
 private struct BrowseFoldLayout: Layout {
 
