@@ -39,6 +39,7 @@ struct MainTabView: View {
             TabItem.contentGroup(provider: DefaultContentGroupProvider())
             TabItem.search
             TabItem.media
+            TabItem.downloads
         }
         #else
         TabCoordinator {
@@ -244,6 +245,14 @@ struct MainTabView: View {
                     await tabCoordinator.route(to: route)
                 }
             }
+            #if os(iOS)
+            .onAppear {
+                let downloadManager = Container.shared.downloadManager()
+                if downloadManager.isEffectivelyOffline, downloadManager.hasAnyDownloads {
+                    tabCoordinator.selectedTabID = TabItem.downloads.id
+                }
+            }
+            #endif
             #if os(tvOS)
             .background(alignment: .top) {
                 FocusedPosterCinematicBackgroundView()
