@@ -40,6 +40,7 @@ struct MainTabView: View {
             TabItem.search
             TabItem.media
             TabItem.downloads
+            TabItem.jellyfinWeb
         }
         #else
         TabCoordinator {
