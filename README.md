@@ -33,7 +33,7 @@ This branch adds iPhone Duo support, offline downloads, and a Jellyfin web tab, 
 - **Jellyfin web tab**: open the Jellyfin web client in its own tab.
 - **Everything else from upstream**: all existing Swiftfin features remain.
 
-Test builds share the `co.galatea.swiftfin` bundle ID so they can sit alongside the App Store version. The source here is a standard Swiftfin fork.
+Test builds use a separate bundle ID so they can sit alongside the App Store version. The source here is a standard Swiftfin fork.
 
 ## AI and contributions
 
