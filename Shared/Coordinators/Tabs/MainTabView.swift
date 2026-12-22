@@ -356,6 +356,8 @@ private struct FoldDivisionReader: UIViewRepresentable {
         var onChange: (CGRect?) -> Void
         private var hasReported = false
         private var lastRegion: CGRect?
+        private var pendingUpdate: DispatchWorkItem?
+        private var hingeIsPartiallyOpen = false
 
         init(onChange: @escaping (CGRect?) -> Void) {
             self.onChange = onChange
@@ -363,6 +365,20 @@ private struct FoldDivisionReader: UIViewRepresentable {
             isUserInteractionEnabled = false
             backgroundColor = .clear
             isOpaque = false
+
+            // A hinge change does not always cause a UIKit layout pass, so a
+            // view that only reads reserved regions during layout can miss
+            // it. The hinge interaction is delivered whenever the hinge
+            // changes; we still read the reserved region, not the angle.
+            if #available(iOS 27.1, *) {
+                let interaction = UIHingeInteraction { [weak self] _, update in
+                    guard let self else { return }
+
+                    self.hingeIsPartiallyOpen = update.hinge?.status == .partiallyOpen
+                    self.hingeDidChange()
+                }
+                addInteraction(interaction)
+            }
         }
 
         @available(*, unavailable)
@@ -390,13 +406,28 @@ private struct FoldDivisionReader: UIViewRepresentable {
             update()
         }
 
+        private func hingeDidChange() {
+            update()
+            // The reserved region can settle a run loop after the hinge
+            // update; read it again once the transition has finished.
+            pendingUpdate?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.update() }
+            pendingUpdate = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+        }
+
+        deinit {
+            pendingUpdate?.cancel()
+        }
+
         func update() {
-            let region: CGRect? = if #available(iOS 27.1, *) {
-                reservedRegions(kind: .division, options: .includeInactive)
-                    .first(where: \.isActive)?
-                    .frame
+            let region: CGRect?
+            if #available(iOS 27.1, *) {
+                let regions = reservedRegions(kind: .division, options: .includeInactive)
+                let active = regions.first(where: \.isActive) ?? (hingeIsPartiallyOpen ? regions.first : nil)
+                region = active?.frame
             } else {
-                nil
+                region = nil
             }
             guard !hasReported || region != lastRegion else { return }
 
