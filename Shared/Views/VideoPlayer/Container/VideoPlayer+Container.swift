@@ -585,19 +585,29 @@ extension VideoPlayer {
 
         #if os(iOS)
         private func updateSupplementLayoutBounds() {
-            viewState.supplementHeight = supplementHeight
-            viewState.supplementVisibleHeight = max(0, -supplementOffset)
+            if viewState.supplementHeight != supplementHeight {
+                viewState.supplementHeight = supplementHeight
+            }
+
+            let visibleHeight = max(0, -supplementOffset)
+            if viewState.supplementVisibleHeight != visibleHeight {
+                viewState.supplementVisibleHeight = visibleHeight
+            }
 
             // Keep playback buttons aligned while the panel moves.
             let centerOffset = compactPlayerOverlap.map { max(50, $0) } ?? dismissedSupplementContainerOffset
             let bottomInset = -supplementOffset - centerOffset
 
-            viewState.playbackButtonsInsets = EdgeInsets(
+            let insets = EdgeInsets(
                 top: max(0, -bottomInset),
                 leading: 0,
                 bottom: max(0, bottomInset),
                 trailing: 0
             )
+
+            if viewState.playbackButtonsInsets != insets {
+                viewState.playbackButtonsInsets = insets
+            }
         }
         #endif
 
@@ -1099,9 +1109,16 @@ extension VideoPlayer {
             playerView.clipsToBounds = fold.isSplit
             playbackControlsView.clipsToBounds = fold.isSplit
 
-            supplementOffset = viewState
+            let targetOffset = viewState
                 .isPresentingSupplement ? -presentedOffset : -dismissedSupplementContainerOffset
-            supplementHeight = presentedOffset
+
+            if supplementOffset != targetOffset {
+                supplementOffset = targetOffset
+            }
+
+            if supplementHeight != presentedOffset {
+                supplementHeight = presentedOffset
+            }
 
             playerCompactBottomAnchor.constant = compactPlayerAnchorOffset
         }

@@ -320,7 +320,7 @@ extension Defaults.Keys {
             }
 
             static var multiTapGesture: Key<MultiTapGestureAction> {
-                UserKey("videoPlayerMultiTapGesture", default: .none)
+                UserKey("videoPlayerMultiTapGesture", default: .jump)
             }
 
             static var doubleTouchGesture: Key<DoubleTouchGestureAction> {

@@ -103,6 +103,10 @@ extension MPVMediaPlayer: VideoMediaPlayer {
     func load(_ item: MediaPlayerItem) {
         clearItem()
         loadedItem = item
+        // Keep the session's requested transport state across the load so a
+        // pre-roll snapshot reporting "paused" cannot flip a playing session
+        // to paused and leave the new item stalled on its first frame.
+        pendingPlaybackStatus = mediaSession?.playbackRequestStatus
 
         player.load(
             item.url,
