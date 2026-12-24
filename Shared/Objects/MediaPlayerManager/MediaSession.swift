@@ -367,6 +367,18 @@ final class MediaSession {
 
             destinationPlayer.setRate(effectiveRate)
 
+            // Re-assert the desired transport state after loading: a surface or
+            // fold layout change can replace the view while a new item loads,
+            // and the engine must be told to play rather than rely on autoplay.
+            guard resolutionID == id, state == .preparing, playbackItem === item else { return }
+
+            switch playbackRequestStatus {
+            case .playing:
+                destinationPlayer.play()
+            case .paused:
+                destinationPlayer.pause()
+            }
+
             guard resolutionID == id, state == .preparing, playbackItem === item else { return }
 
             resolutionTask = nil
